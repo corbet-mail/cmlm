@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Declares Stalwart's metrics settings (TM1 telemetry, rank 7): the Prometheus endpoint /metrics/prometheus on, Basic auth user `metrics` with the password of
+the Secret stalwart-metrics, and an INCLUDE list of metric types (the 398 types of 1.0.2 would be hundreds of series). Stalwart keeps its settings in its
+database (registry object x:Metrics, a singleton), so this CronJob is their declaration: it reads the object over JMAP and sets it when it differs.
+A changed setting takes effect only after the action ReloadSettings (found 2026-11-05: /metrics/prometheus answered 404 until the reload), so the script
+reloads after a change and whenever the endpoint does not answer 200 to the metrics user (a restart of the pod, a reload that was missed).
+Idempotent; exit 1 on any error. Prints `metrics: unchanged`, `metrics: updated` or `metrics: reloaded`, never a secret."""
+import json
+import os
+import ssl
+import sys
+import urllib.error
+import urllib.request
+import base64
+
+BASE = os.environ["STALWART_URL"].rstrip("/")
+CA = os.environ.get("STALWART_CA", "/ca/ca.crt")
+URL = BASE + "/jmap/"
+USING = ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"]
+INCLUDE = sorted([
+    # the queue and outbound delivery
+    "queue.count", "queue.message-queued", "queue.authenticated-message-queued", "queue.rescheduled", "queue.back-pressure",
+    "delivery.total-time", "delivery.attempt-time", "delivery.attempt-start", "delivery.completed", "delivery.delivered", "delivery.active-connections",
+    "delivery.dsn-temp-fail", "delivery.dsn-perm-fail", "delivery.mx-lookup-failed", "delivery.rcpt-to-rejected", "delivery.message-rejected",
+    # inbound
+    "smtp.connection-start", "smtp.active-connections", "smtp.error", "smtp.mailbox-does-not-exist", "smtp.relay-not-allowed",
+    "smtp.spf-from-fail", "smtp.dkim-fail", "smtp.dmarc-fail",
+    "message-ingest.ham", "message-ingest.spam", "message-ingest.time", "message-ingest.error", "message-ingest.duplicate",
+    # clients and protection
+    "auth.success", "auth.failed", "auth.too-many-attempts",
+    "security.authentication-ban", "security.abuse-ban", "security.scan-ban", "security.ip-blocked", "limit.too-many-requests",
+    "imap.active-connections", "imap.request-time", "http.active-connections", "http.request-time", "jmap.method-call",
+    # the store (PostgreSQL) and the process
+    "store.data-read-time", "store.data-write-time", "store.blob-read-time", "store.postgresql-error", "store.pool-error",
+    "server.memory", "cache.hit", "cache.miss", "telemetry.events-dropped", "tls.handshake-error",
+])
+
+
+def call(admin, method, args):
+    body = json.dumps({"using": USING, "methodCalls": [[method, args, "0"]]}).encode()
+    req = urllib.request.Request(URL, data=body, method="POST", headers={
+        "Content-Type": "application/json",
+        "Authorization": "Basic " + base64.b64encode(admin.encode()).decode(),
+    })
+    ctx = ssl.create_default_context(cafile=CA)
+    with urllib.request.urlopen(req, context=ctx, timeout=30) as r:
+        resp = json.load(r)
+    name, result, _ = resp["methodResponses"][0]
+    if name == "error":
+        raise SystemExit(f"metrics: {method} failed: {result.get('type')} {result.get('description', '')}")
+    return result
+
+
+def endpoint_status(password):
+    """The HTTP status of /metrics/prometheus for the metrics user (200 when the endpoint is live)."""
+    req = urllib.request.Request(BASE + "/metrics/prometheus", headers={"Authorization": "Basic " + base64.b64encode(f"metrics:{password}".encode()).decode()})
+    ctx = ssl.create_default_context(cafile=CA)
+    try:
+        with urllib.request.urlopen(req, context=ctx, timeout=30) as r:
+            r.read(1)
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def reload_settings(admin):
+    res = call(admin, "x:Action/set", {"create": {"r": {"@type": "ReloadSettings"}}})
+    if "r" not in (res.get("created") or {}):
+        err = (res.get("notCreated") or {}).get("r", {})
+        raise SystemExit(f"metrics: ReloadSettings refused: {err.get('type')} {err.get('description', '')}")
+
+
+def main():
+    admin = os.environ["STALWART_RECOVERY_ADMIN"]
+    password = os.environ["METRICS_PASSWORD"]
+    if not password or not admin:
+        raise SystemExit("metrics: a credential is empty")
+    got = call(admin, "x:Metrics/get", {"ids": ["singleton"]})["list"]
+    if not got:
+        raise SystemExit("metrics: the singleton x:Metrics does not exist")
+    cur = got[0]
+    prom = cur.get("prometheus") or {}
+    same = (prom.get("@type") == "Enabled" and prom.get("authUsername") == "metrics" and cur.get("metricsPolicy") == "include"
+            and sorted(k for k, v in (cur.get("metrics") or {}).items() if v) == INCLUDE)
+    if same:
+        code = endpoint_status(password)
+        if code == 200:
+            print(f"metrics: unchanged ({len(INCLUDE)} types)")
+            return
+        reload_settings(admin)
+        code = endpoint_status(password)
+        if code != 200:
+            raise SystemExit(f"metrics: the endpoint answers {code} after ReloadSettings")
+        print(f"metrics: reloaded (the endpoint answered another status before; {len(INCLUDE)} types)")
+        return
+    want = {
+        "prometheus": {"@type": "Enabled", "authUsername": "metrics", "authSecret": {"@type": "Value", "secret": password}},
+        "metricsPolicy": "include",
+        "metrics": {m: True for m in INCLUDE},
+    }
+    res = call(admin, "x:Metrics/set", {"update": {"singleton": want}})
+    if "singleton" not in (res.get("updated") or {}):
+        err = (res.get("notUpdated") or {}).get("singleton", {})
+        raise SystemExit(f"metrics: not updated: {err.get('type')} {err.get('description', '')} {err.get('properties', '')}")
+    reload_settings(admin)
+    code = endpoint_status(password)
+    if code != 200:
+        raise SystemExit(f"metrics: the endpoint answers {code} after the update and ReloadSettings")
+    print(f"metrics: updated ({len(INCLUDE)} types)")
+
+
+if __name__ == "__main__":
+    main()
