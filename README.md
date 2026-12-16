@@ -1,5 +1,9 @@
 # cmlm
 
+<!-- ccid:security:begin (rendered by ccid render; do not edit by hand) -->
+**Security and dependencies:** watched by Renovate (with OSV vulnerability alerts); an update is merged only when its tests pass. See the [security policy](SECURITY.md).
+<!-- ccid:security:end -->
+
 The mail metrics family. Stdlib-only Python 3, deployed through nixmail (`packages.<system>.cmlm`).
 
 ## `cmlm-metrics-apply`
