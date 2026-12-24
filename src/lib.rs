@@ -174,18 +174,23 @@ pub fn run(server: &mut dyn Server, password: &str, out: &mut dyn Write) -> Resu
             return say(out, format!("metrics: unchanged ({types} types)"));
         }
         reload_settings(server)?;
-        let code = server.endpoint_status(password)?;
-        if code != 200 {
-            return Err(format!(
-                "metrics: the endpoint answers {code} after ReloadSettings"
-            ));
+        match server.endpoint_status(password)? {
+            200 => {
+                return say(
+                    out,
+                    format!(
+                        "metrics: reloaded (the endpoint answered another status before; {types} types)"
+                    ),
+                );
+            }
+            // The stored password is another one (the server does not give it out to compare): written below.
+            401 => {}
+            code => {
+                return Err(format!(
+                    "metrics: the endpoint answers {code} after ReloadSettings"
+                ));
+            }
         }
-        return say(
-            out,
-            format!(
-                "metrics: reloaded (the endpoint answered another status before; {types} types)"
-            ),
-        );
     }
     let include: Map<String, Value> = INCLUDE
         .iter()

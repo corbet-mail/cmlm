@@ -27,8 +27,11 @@ for number, (server, cli, label) in enumerate(engines()):
         seen[which] = (outputs, state)
         mail.stop()
     problems = []
+    # Intended difference in the third run: only the Rust program writes the changed password.
+    python, rust = seen["python"][0].pop(), seen["rust"][0].pop()
+    if python[0] != 1 or "answers 401" not in python[2] or rust != (0, "metrics: updated (52 types)\n", ""):
+        problems.append(f"changed password: python {python}, rust {rust}")
     if seen["python"] != seen["rust"]:
         problems.append(f"python {seen['python']}\n      rust   {seen['rust']}")
-    print("      ", [o[1] + o[2] for o in seen["python"][0]])
     compare.report(f"{label}: update, unchanged, changed password", problems)
 compare.finish()

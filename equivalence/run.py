@@ -121,4 +121,14 @@ for empty in ("STALWART_RECOVERY_ADMIN", "METRICS_PASSWORD"):
 case("TLS with the CA of the variable", tls=leaf, expect="metrics: unchanged")
 case("TLS under another CA: refused", tls=leaf, env={"STALWART_CA": certificate(tmp, "stranger")[0]}, expect_code=1, errors="any")
 case("CA file missing", env={"STALWART_CA": tmp + "/no-such-file"}, expect_code=1, errors="any")
+
+# The one intended difference: a password that changed in the Secret. The Python program never writes it.
+for which, command in compare.programs(NAME).items():
+    answer, status = server(SAME, (401, 401, 200))
+    fake = Fake(answer, get=lambda authorization: status(authorization))
+    code, out, err = compare.run(command, {"STALWART_URL": fake.url, "STALWART_CA": ca[0], "STALWART_RECOVERY_ADMIN": ADMIN, "METRICS_PASSWORD": PASSWORD})
+    fake.stop()
+    writes = [r for r in fake.log if r[0] == "POST" and r[4]["methodCalls"][0][0] == "x:Metrics/set"]
+    wanted = (1, 0, "answers 401 after ReloadSettings") if which == "python" else (0, 1, "metrics: updated")
+    compare.report(f"changed password, {which}", [] if (code, len(writes)) == wanted[:2] and wanted[2] in out + err else [f"{code} {out!r} {err[-200:]!r}"])
 compare.finish()

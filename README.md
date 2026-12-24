@@ -17,7 +17,7 @@ Declares the metrics settings of a Stalwart server (registry singleton `x:Metric
 | `STALWART_RECOVERY_ADMIN` | admin credential `user:password` |
 | `METRICS_PASSWORD` | password of the metrics user |
 
-The Rust program signs in at `/.well-known/jmap` of `STALWART_URL` and keeps every request on that address, whatever public name the session states. An empty `STALWART_CA` means the system's certificate authorities. Plain `http` is accepted only for a loopback address. The wording of connection and TLS errors differs from the Python program's tracebacks.
+The Rust program signs in at `/.well-known/jmap` of `STALWART_URL` and keeps every request on that address, whatever public name the session states. An empty `STALWART_CA` means the system's certificate authorities. Plain `http` is accepted only for a loopback address. When the settings are as declared and the endpoint still answers 401 after a reload, the password has changed: the Rust program writes it (the Python program fails there on every run). The wording of connection and TLS errors differs from the Python program's tracebacks.
 
 ## Build, test, release
 

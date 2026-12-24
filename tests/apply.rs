@@ -79,6 +79,14 @@ fn another_setting_is_written_and_the_password_is_not_printed() {
 }
 
 #[test]
+fn a_changed_password_is_written() {
+    let (result, out, log) = check(declared(), &[401, 401, 200]);
+    assert_eq!(result, Ok(()));
+    assert!(out.starts_with("metrics: updated"));
+    assert_eq!(log, ["get", "reload", "set", "reload"]);
+}
+
+#[test]
 fn the_list_is_sorted() {
     assert!(INCLUDE.is_sorted());
 }
