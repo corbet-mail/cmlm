@@ -4,6 +4,8 @@
 //! Declares the metrics settings of a Stalwart server (registry singleton `x:Metrics`): the Prometheus endpoint
 //! on, with Basic authentication as `metrics`, and an include list of metric types.
 
+#![forbid(unsafe_code)]
+
 use serde_json::{Map, Value, json};
 use std::io::Write;
 

@@ -6,11 +6,14 @@
 //! Environment: `STALWART_URL`, `STALWART_RECOVERY_ADMIN` (`user:password`), `METRICS_PASSWORD`, `STALWART_CA`
 //! (default `/ca/ca.crt`). Exit code 1 on any error.
 
+#![forbid(unsafe_code)]
+
 use base64::Engine as _;
 use cmll::{Call, Client, Login, Secret};
 use cmlm::{Server, run};
 use serde_json::Value;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 use ureq::tls::{Certificate, PemItem, RootCerts, TlsConfig, parse_pem};
 
@@ -21,6 +24,13 @@ struct Live {
     /// The certificate authorities of `STALWART_CA`; `None` for the system's.
     ca: Option<Vec<u8>>,
     client: Client,
+}
+
+/// The provider cmll uses. rustls calls it deprecated for having no post-quantum key exchange, which the server
+/// in the same pod does not need.
+#[allow(deprecated)]
+fn ring_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
 }
 
 impl Server for Live {
@@ -66,7 +76,12 @@ impl Server for Live {
             .user_agent(concat!("cmlm/", env!("CARGO_PKG_VERSION")))
             .http_status_as_error(false)
             .proxy(None)
-            .tls_config(TlsConfig::builder().root_certs(roots).build())
+            .tls_config(
+                TlsConfig::builder()
+                    .root_certs(roots)
+                    .unversioned_rustls_crypto_provider(ring_provider())
+                    .build(),
+            )
             .build()
             .into();
         let authorization = format!(
