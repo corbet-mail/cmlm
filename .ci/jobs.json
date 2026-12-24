@@ -2,14 +2,43 @@
   "schema": 1,
   "generator": "ccid render v1",
   "tool_revision": "",
-  "manifest_sha256": "5bbff8e188c082d3fa603c64056ac8c713ef2794b575eda179a9c0000a155ef7",
+  "manifest_sha256": "7e7e66298d281191ffc13cb2038f4d02243a3c278d8d8e406ab86da8c2cf26f9",
   "jobs": {
+    "release": {
+      "job": "release",
+      "scheduler": "forgejo",
+      "checks": [
+        "release-build"
+      ],
+      "workflow": "release",
+      "command": [
+        "ccid:release-build"
+      ],
+      "runs_on": "linux",
+      "events": [
+        "manual"
+      ]
+    },
+    "release-promote": {
+      "job": "release-promote",
+      "scheduler": "forgejo",
+      "checks": [],
+      "workflow": "release",
+      "command": [
+        "ccid:release-promote"
+      ],
+      "runs_on": "linux",
+      "events": [
+        "manual"
+      ]
+    },
     "verify": {
       "job": "verify",
       "scheduler": "forgejo",
       "checks": [
         "native",
         "eval",
+        "rust",
         "portable-paths"
       ],
       "workflow": "ci",
