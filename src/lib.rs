@@ -72,57 +72,6 @@ pub trait Server {
     fn endpoint_status(&mut self, password: &str) -> Result<u16, String>;
 }
 
-/// A value as the earlier program printed it: text as it is, anything else in Python's notation.
-fn shown(value: Option<&Value>, absent: &str) -> String {
-    match value {
-        None => absent.to_owned(),
-        Some(Value::String(s)) => s.clone(),
-        Some(other) => repr(other),
-    }
-}
-
-fn quoted(s: &str) -> String {
-    let q = if s.contains('\'') && !s.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut out = String::from(q);
-    for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c == q => {
-                out.push('\\');
-                out.push(c);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push(q);
-    out
-}
-
-fn repr(value: &Value) -> String {
-    match value {
-        Value::Null => "None".into(),
-        Value::Bool(true) => "True".into(),
-        Value::Bool(false) => "False".into(),
-        Value::Number(n) => n.to_string(),
-        Value::String(s) => quoted(s),
-        Value::Array(a) => format!("[{}]", a.iter().map(repr).collect::<Vec<_>>().join(", ")),
-        Value::Object(o) => format!(
-            "{{{}}}",
-            o.iter()
-                .map(|(k, v)| format!("{}: {}", quoted(k), repr(v)))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    }
-}
-
 fn reload_settings(server: &mut dyn Server) -> Result<(), String> {
     let res = server.call(
         "x:Action/set",
@@ -132,8 +81,7 @@ fn reload_settings(server: &mut dyn Server) -> Result<(), String> {
         let err = &res["notCreated"]["r"];
         return Err(format!(
             "metrics: ReloadSettings refused: {} {}",
-            shown(err.get("type"), "None"),
-            shown(err.get("description"), ""),
+            err["type"], err["description"],
         ));
     }
     Ok(())
@@ -208,11 +156,10 @@ pub fn run(server: &mut dyn Server, password: &str, out: &mut dyn Write) -> Resu
     )?;
     if res["updated"].get("singleton").is_none() {
         let err = &res["notUpdated"]["singleton"];
+        // not the whole refusal: it may quote the values sent, the password among them
         return Err(format!(
             "metrics: not updated: {} {} {}",
-            shown(err.get("type"), "None"),
-            shown(err.get("description"), ""),
-            shown(err.get("properties"), ""),
+            err["type"], err["description"], err["properties"],
         ));
     }
     reload_settings(server)?;

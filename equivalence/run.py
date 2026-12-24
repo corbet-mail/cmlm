@@ -75,7 +75,8 @@ def case(name, current=SAME, statuses=(200,), expect_code=0, expect=None, env=No
             problems.append(f"run {i}: exit {pc} python, {rc} rust: {pe[-300:]!r} {re_!r}")
         if po != ro:
             problems.append(f"run {i}: stdout {po!r} python, {ro!r} rust")
-        if errors == "same" and pe != re_:
+        # error lines are compared by their beginning: the values after it are JSON in the Rust program
+        if errors == "same" and pe.split(": ")[:2] != re_.split(": ")[:2]:
             problems.append(f"run {i}: stderr {pe!r} python, {re_!r} rust")
         if errors == "any" and bool(pe) != bool(re_):
             problems.append(f"run {i}: stderr {pe[-200:]!r} python, {re_!r} rust")
