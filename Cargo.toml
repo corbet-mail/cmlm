@@ -1,0 +1,23 @@
+[package]
+name = "cmlm"
+version = "0.1.0"
+edition = "2024"
+description = "The mail metrics family: declares the metrics settings of a Stalwart mail server"
+license = "LGPL-3.0-or-later"
+repository = "https://git.corbet.ch/corbet-mail/cmlm"
+readme = "README.md"
+
+[[bin]]
+name = "cmlm-metrics-apply"
+path = "src/main.rs"
+
+[dependencies]
+cmll = { git = "https://git.corbet.ch/corbet-mail/cmll", rev = "d689d9a4a6001cb55fb15bd3d9802d18b44d341a" }
+serde_json = "1"
+rustls-native-certs = "0.8"
+ureq = { version = "3.6", default-features = false, features = ["rustls"] }
+base64 = "0.23"
+
+[profile.release]
+lto = true
+strip = true
