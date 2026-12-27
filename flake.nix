@@ -21,15 +21,15 @@
             nativeBuildInputs = [ pkgs.python3 ];
             meta = {
               description = "The mail metrics family: the metrics settings of the mail server.";
-              license = lib.licenses.lgpl3Plus;
+              license = lib.licenses.lgpl3Only;
               mainProgram = "cmlm-metrics-apply";
             };
           }
           ''
             install -Dm755 ${./tools}/cmlm-metrics-apply $out/bin/cmlm-metrics-apply
             patchShebangs $out/bin
-            install -Dm644 ${./COPYING} $out/share/licenses/cmlm/COPYING
-            install -Dm644 ${./COPYING.LESSER} $out/share/licenses/cmlm/COPYING.LESSER
+            install -Dm644 ${./LICENSE} $out/share/licenses/cmlm/LICENSE
+            cp -r ${./LICENSES} $out/share/licenses/cmlm/LICENSES
           '';
     in
     {
